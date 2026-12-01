@@ -3,17 +3,29 @@
 import { useEffect, useRef, useState } from "react";
 import type { TicketExtraido } from "@/lib/schema";
 import {
+  type Credencial,
   type Perfil,
   type Ticket,
   REGIMENES,
   USOS_CFDI,
+  cargarCredenciales,
   cargarPerfil,
   cargarTickets,
   diasRestantes,
   fechaLimite,
+  guardarCredenciales,
   guardarPerfil,
   guardarTickets,
 } from "@/lib/storage";
+
+type RobotRespuesta = {
+  estado: "en_proceso" | "facturado" | "necesita_usuario" | "error";
+  mensaje: string;
+  pasos: string[];
+  uuid?: string;
+  captura?: string;
+  archivos?: { nombre: string; base64: string }[];
+};
 
 const pesos = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
 
@@ -67,6 +79,9 @@ export default function Home() {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const [filtro, setFiltro] = useState<"pendiente" | "facturado" | "todos">("pendiente");
+  const [robotActivo, setRobotActivo] = useState(false);
+  const [archivos, setArchivos] = useState<Record<string, { nombre: string; base64: string }[]>>({});
+  const [capturas, setCapturas] = useState<Record<string, string>>({});
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -74,12 +89,68 @@ export default function Home() {
     setPerfil(p);
     setTickets(cargarTickets());
     if (!p.rfc) setTab("perfil");
+    fetch("/api/robot")
+      .then((r) => r.json())
+      .then((d: { activo?: boolean }) => setRobotActivo(!!d.activo))
+      .catch(() => {});
   }, []);
 
-  const actualizar = (lista: Ticket[]) => {
-    setTickets(lista);
-    if (!guardarTickets(lista)) setError("No se pudo guardar en este navegador (almacenamiento lleno o bloqueado).");
+  const actualizar = (f: (prev: Ticket[]) => Ticket[]) => {
+    setTickets((prev) => {
+      const lista = f(prev);
+      if (!guardarTickets(lista)) setError("No se pudo guardar en este navegador (almacenamiento lleno o bloqueado).");
+      return lista;
+    });
   };
+
+  const cambiar = (id: string, cambios: Partial<Ticket>) =>
+    actualizar((prev) => prev.map((t) => (t.id === id ? { ...t, ...cambios } : t)));
+
+  async function lanzarRobot(t: Ticket, p: Perfil) {
+    cambiar(t.id, { robot: { id: "", estado: "en_proceso", mensaje: "Enviando al robot…", pasos: [] } });
+    try {
+      const res = await fetch("/api/robot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket: t, perfil: p, credenciales: cargarCredenciales() }),
+      });
+      const data = (await res.json()) as { id?: string; error?: string };
+      if (!res.ok || !data.id) throw new Error(data.error || "El robot no respondió");
+      cambiar(t.id, { robot: { id: data.id, estado: "en_proceso", mensaje: "El robot está abriendo el portal…", pasos: [] } });
+    } catch (e) {
+      cambiar(t.id, { robot: { id: "", estado: "error", mensaje: (e as Error).message, pasos: [] } });
+    }
+  }
+
+  // Consulta el avance de los robots en curso.
+  const enCurso = tickets.filter((t) => t.robot?.estado === "en_proceso" && t.robot.id).map((t) => `${t.id}:${t.robot!.id}`).join(",");
+  useEffect(() => {
+    if (!enCurso) return;
+    const intervalo = setInterval(async () => {
+      for (const par of enCurso.split(",")) {
+        const [ticketId, trabajoId] = par.split(":");
+        try {
+          const res = await fetch(`/api/robot?id=${trabajoId}`);
+          if (!res.ok) continue;
+          const r = (await res.json()) as RobotRespuesta;
+          setArchivos((a) => (r.archivos?.length ? { ...a, [ticketId]: r.archivos } : a));
+          setCapturas((c) => (r.captura ? { ...c, [ticketId]: r.captura } : c));
+          actualizar((prev) =>
+            prev.map((t) =>
+              t.id !== ticketId
+                ? t
+                : {
+                    ...t,
+                    estado: r.estado === "facturado" ? "facturado" : t.estado,
+                    robot: { id: trabajoId, estado: r.estado, mensaje: r.mensaje, pasos: r.pasos.slice(-8), uuid: r.uuid },
+                  }
+            )
+          );
+        } catch {}
+      }
+    }, 4000);
+    return () => clearInterval(intervalo);
+  }, [enCurso]);
 
   async function subir(files: FileList | null) {
     if (!files?.length) return;
@@ -109,24 +180,25 @@ export default function Home() {
       }
     }
     if (nuevos.length) {
-      actualizar([...nuevos, ...tickets]);
+      actualizar((prev) => [...nuevos, ...prev]);
       setAbierto(nuevos[0].id);
       setFiltro("pendiente");
+      if (robotActivo && perfil?.autoRobot && perfil.rfc) {
+        for (const t of nuevos) if (t.portal_facturacion) lanzarRobot(t, perfil);
+      }
     }
     setCargando(false);
     if (inputRef.current) inputRef.current.value = "";
   }
 
-  const cambiar = (id: string, cambios: Partial<Ticket>) =>
-    actualizar(tickets.map((t) => (t.id === id ? { ...t, ...cambios } : t)));
-
   const borrar = (id: string) => {
-    if (confirm("¿Eliminar este ticket?")) actualizar(tickets.filter((t) => t.id !== id));
+    if (confirm("¿Eliminar este ticket?")) actualizar((prev) => prev.filter((t) => t.id !== id));
   };
 
   if (!perfil) return null;
 
-  const visibles = tickets.filter((t) => filtro === "todos" || t.estado === filtro);
+  // El ticket abierto sigue visible aunque cambie de estado (p. ej. cuando el robot termina).
+  const visibles = tickets.filter((t) => filtro === "todos" || t.estado === filtro || t.id === abierto);
   const pendientes = tickets.filter((t) => t.estado === "pendiente");
   const porFacturar = pendientes.reduce((s, t) => s + (t.total || 0), 0);
 
@@ -147,6 +219,7 @@ export default function Home() {
       {tab === "perfil" && (
         <PerfilForm
           perfil={perfil}
+          robotActivo={robotActivo}
           onGuardar={(p) => {
             setPerfil(p);
             guardarPerfil(p);
@@ -212,6 +285,10 @@ export default function Home() {
                 onToggle={() => setAbierto(abierto === t.id ? null : t.id)}
                 onCambiar={(c) => cambiar(t.id, c)}
                 onBorrar={() => borrar(t.id)}
+                robotActivo={robotActivo}
+                onRobot={() => lanzarRobot(t, perfil)}
+                archivos={archivos[t.id]}
+                captura={capturas[t.id]}
               />
             ))}
           </ul>
@@ -228,6 +305,10 @@ function TicketCard({
   onToggle,
   onCambiar,
   onBorrar,
+  robotActivo,
+  onRobot,
+  archivos,
+  captura,
 }: {
   t: Ticket;
   perfil: Perfil;
@@ -235,6 +316,10 @@ function TicketCard({
   onToggle: () => void;
   onCambiar: (c: Partial<Ticket>) => void;
   onBorrar: () => void;
+  robotActivo: boolean;
+  onRobot: () => void;
+  archivos?: { nombre: string; base64: string }[];
+  captura?: string;
 }) {
   const lim = fechaLimite(t);
   const dias = diasRestantes(lim.fecha);
@@ -274,7 +359,11 @@ function TicketCard({
             {t.sucursal && ` · ${t.sucursal}`}
           </div>
           <div className="estado">
-            {t.estado === "facturado" ? (
+            {t.robot?.estado === "en_proceso" ? (
+              <span className="pill robot">🤖 Facturando…</span>
+            ) : t.estado === "pendiente" && t.robot?.estado === "necesita_usuario" ? (
+              <span className="pill urgente">🤖 Necesita tu ayuda</span>
+            ) : t.estado === "facturado" ? (
               <span className="pill ok">Facturado</span>
             ) : dias === null ? (
               <span className="pill">Pendiente</span>
@@ -293,6 +382,54 @@ function TicketCard({
 
       {abierto && (
         <div className="detalle">
+          {robotActivo && (
+            <div className={`robot-panel ${t.robot?.estado ?? ""}`}>
+              {!t.robot || (t.robot.estado !== "en_proceso" && t.estado === "pendiente") ? (
+                <>
+                  {t.robot && <p className="robot-msg">{t.robot.estado === "error" ? "❌" : "⚠️"} {t.robot.mensaje}</p>}
+                  <button
+                    className="btn primario ancho"
+                    disabled={!t.portal_facturacion || !perfil.rfc}
+                    onClick={onRobot}
+                  >
+                    🤖 {t.robot ? "Reintentar con el robot" : "Facturar automáticamente"}
+                  </button>
+                  {!t.portal_facturacion && <p className="tenue chico">Agrega la dirección del portal abajo para usar el robot.</p>}
+                </>
+              ) : t.robot.estado === "en_proceso" ? (
+                <>
+                  <p className="robot-msg">
+                    <span className="spinner chico-spin" /> {t.robot.mensaje}
+                  </p>
+                  {t.robot.pasos.length > 1 && (
+                    <ul className="robot-pasos">
+                      {t.robot.pasos.slice(0, -1).map((p, i) => (
+                        <li key={i}>✓ {p}</li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : (
+                <p className="robot-msg">✅ {t.robot.mensaje}{t.robot.uuid && <><br /><span className="val">UUID: {t.robot.uuid}</span></>}</p>
+              )}
+              {captura && t.robot && (
+                <details>
+                  <summary className="tenue chico">Ver pantalla del portal</summary>
+                  <img className="captura" src={`data:image/jpeg;base64,${captura}`} alt="Pantalla del portal" />
+                </details>
+              )}
+              {archivos && archivos.length > 0 && (
+                <div className="acciones">
+                  {archivos.map((a) => (
+                    <a key={a.nombre} className="btn" download={a.nombre} href={`data:application/octet-stream;base64,${a.base64}`}>
+                      ⬇️ {a.nombre}
+                    </a>
+                  ))}
+                </div>
+              )}
+              {t.robot?.estado === "necesita_usuario" && <p className="tenue chico">Termina con los pasos de abajo:</p>}
+            </div>
+          )}
           <ol className="pasos">
             <li>
               <b>Abre el portal del comercio</b>
@@ -377,8 +514,9 @@ function TicketCard({
   );
 }
 
-function PerfilForm({ perfil, onGuardar }: { perfil: Perfil; onGuardar: (p: Perfil) => void }) {
+function PerfilForm({ perfil, robotActivo, onGuardar }: { perfil: Perfil; robotActivo: boolean; onGuardar: (p: Perfil) => void }) {
   const [p, setP] = useState(perfil);
+  const [creds, setCreds] = useState<Credencial[]>(() => cargarCredenciales());
   const set = (k: keyof Perfil) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setP({ ...p, [k]: k === "rfc" || k === "nombre" ? e.target.value.toUpperCase() : e.target.value });
   const rfcValido = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(p.rfc.trim());
@@ -388,6 +526,7 @@ function PerfilForm({ perfil, onGuardar }: { perfil: Perfil; onGuardar: (p: Perf
       className="perfil"
       onSubmit={(e) => {
         e.preventDefault();
+        guardarCredenciales(creds.filter((c) => c.dominio.trim() && c.usuario.trim()));
         onGuardar({ ...p, rfc: p.rfc.trim(), nombre: p.nombre.trim() });
       }}
     >
@@ -432,6 +571,34 @@ function PerfilForm({ perfil, onGuardar }: { perfil: Perfil; onGuardar: (p: Perf
         Correo donde recibir las facturas
         <input type="email" value={p.correo} onChange={set("correo")} required />
       </label>
+      {robotActivo && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={p.autoRobot} onChange={(e) => setP({ ...p, autoRobot: e.target.checked })} />
+            Facturar automáticamente con el robot al subir cada ticket
+          </label>
+          <fieldset>
+            <legend>Cuentas en portales (opcional)</legend>
+            <p className="tenue chico">
+              Algunos portales (como OXXO Gas) piden iniciar sesión. Si guardas tu cuenta, el robot la usa solo en ese sitio.
+              Se guarda en este dispositivo y se envía a tu robot únicamente al facturar.
+            </p>
+            {creds.map((c, i) => (
+              <div className="cred" key={i}>
+                <input placeholder="Sitio (ej. oxxogas.com)" value={c.dominio} onChange={(e) => setCreds(creds.map((x, j) => (j === i ? { ...x, dominio: e.target.value.trim() } : x)))} />
+                <input placeholder="Usuario o correo" value={c.usuario} onChange={(e) => setCreds(creds.map((x, j) => (j === i ? { ...x, usuario: e.target.value } : x)))} />
+                <input type="password" placeholder="Contraseña" value={c.contrasena} onChange={(e) => setCreds(creds.map((x, j) => (j === i ? { ...x, contrasena: e.target.value } : x)))} />
+                <button type="button" className="btn-mini" onClick={() => setCreds(creds.filter((_, j) => j !== i))}>
+                  Quitar
+                </button>
+              </div>
+            ))}
+            <button type="button" className="btn" onClick={() => setCreds([...creds, { dominio: "", usuario: "", contrasena: "" }])}>
+              + Agregar cuenta
+            </button>
+          </fieldset>
+        </>
+      )}
       <button className="btn primario" type="submit">
         Guardar
       </button>

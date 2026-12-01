@@ -15,7 +15,12 @@ const SYSTEM = `Eres un asistente que lee tickets de compra mexicanos para factu
 Extrae los datos exactamente como aparecen impresos; no inventes folios ni montos.
 Para "portal_facturacion": usa la URL impresa en el ticket; si no está impresa pero conoces con certeza el portal oficial de autofacturación del comercio, úsalo; si no, deja cadena vacía.
 En "datos_para_portal" incluye cada identificador que el portal de ese comercio suele pedir (folio, ticket, código de facturación, Web ID, número de estación, transacción, etc.).
-Montos como número en pesos, sin símbolo.`;
+Montos como número en pesos, sin símbolo.
+
+Portales conocidos (úsalos si el ticket es de estos comercios):
+- Walmart, Walmart Express, Bodega Aurrera, Sam's Club: https://facturacion.walmartmexico.com.mx — pide "Número de Ticket" (TC) y "# Transacción" (TR), impresos cerca del código de barras.
+- OXXO (tienda): https://www4.oxxo.com:9443/facturacionElectronica-web/views/layout/inicio.do
+- OXXO Gas: https://facturacion.oxxogas.com/login — requiere cuenta del cliente.`;
 
 export async function POST(req: Request) {
   try {

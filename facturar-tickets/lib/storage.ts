@@ -7,6 +7,17 @@ export type Perfil = {
   cp: string;
   usoCfdi: string;
   correo: string;
+  autoRobot: boolean;
+};
+
+export type Credencial = { dominio: string; usuario: string; contrasena: string };
+
+export type RobotEstado = {
+  id: string;
+  estado: "en_proceso" | "facturado" | "necesita_usuario" | "error";
+  mensaje: string;
+  pasos: string[];
+  uuid?: string;
 };
 
 export type Estado = "pendiente" | "facturado";
@@ -16,12 +27,13 @@ export type Ticket = TicketExtraido & {
   creado: string;
   miniatura: string; // data URL pequeña
   estado: Estado;
+  robot?: RobotEstado;
 };
 
 const K_PERFIL = "ft_perfil";
 const K_TICKETS = "ft_tickets";
 
-export const PERFIL_VACIO: Perfil = { rfc: "", nombre: "", regimen: "", cp: "", usoCfdi: "G03", correo: "" };
+export const PERFIL_VACIO: Perfil = { rfc: "", nombre: "", regimen: "", cp: "", usoCfdi: "G03", correo: "", autoRobot: true };
 
 function leer<T>(k: string, def: T): T {
   try {
@@ -43,6 +55,9 @@ function escribir(k: string, v: unknown): boolean {
 
 export const cargarPerfil = () => ({ ...PERFIL_VACIO, ...leer<Partial<Perfil>>(K_PERFIL, {}) });
 export const guardarPerfil = (p: Perfil) => escribir(K_PERFIL, p);
+const K_CREDS = "ft_credenciales";
+export const cargarCredenciales = () => leer<Credencial[]>(K_CREDS, []);
+export const guardarCredenciales = (c: Credencial[]) => escribir(K_CREDS, c);
 export const cargarTickets = () => leer<Ticket[]>(K_TICKETS, []);
 export const guardarTickets = (t: Ticket[]) => escribir(K_TICKETS, t);
 

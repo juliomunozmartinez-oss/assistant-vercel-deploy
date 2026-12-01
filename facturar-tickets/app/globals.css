@@ -96,3 +96,21 @@ select, input { font: inherit; color: var(--text); background: var(--card); bord
 .error-campo { color: var(--bad); font-size: 12px; font-weight: 400; }
 .pasos > li, .fila > div { min-width: 0; }
 .portal .btn { flex: none; }
+.robot-panel { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; display: grid; gap: 8px; }
+.robot-panel.facturado { background: var(--ok-bg); }
+.robot-panel.necesita_usuario { background: var(--warn-bg); }
+.robot-panel.error { background: var(--bad-bg); }
+.robot-msg { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.robot-pasos { margin: 0; padding-left: 4px; list-style: none; font-size: 13px; color: var(--muted); }
+.chico-spin { width: 14px; height: 14px; border-width: 2px; color: var(--accent); }
+.pill.robot { background: var(--accent); color: var(--accent-text); }
+.btn.ancho { width: 100%; }
+.btn:disabled { opacity: .5; cursor: default; }
+.captura { width: 100%; border-radius: 8px; border: 1px solid var(--border); margin-top: 6px; }
+.check { display: flex !important; grid-template-columns: none; align-items: center; gap: 8px; font-weight: 400 !important; }
+fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; margin: 0; }
+legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.cred { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.cred input { min-width: 0; }
+.perfil label > input, .perfil label > select, .perfil fieldset input { width: 100%; min-width: 0; }
+.perfil .check input { width: auto; }
