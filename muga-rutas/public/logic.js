@@ -298,10 +298,15 @@ export function decodePolyline(str) {
   return pts;
 }
 
-/** Enlaces de Google Maps por tramos (máx. 9 paradas intermedias por enlace). */
+/**
+ * Enlaces de Google Maps (máx. 9 paradas intermedias por enlace).
+ * Hasta 9 pedidos: un enlace que sale y regresa a casa.
+ * 10 pedidos: un enlace que termina en el último cliente (el regreso ya lo conoces).
+ * Más de 10: varios tramos.
+ */
 export function googleMapsLinks(origin, points) {
   const fmt = (p) => `${p.lat},${p.lng}`;
-  const full = [origin, ...points, origin];
+  const full = points.length === 10 ? [origin, ...points] : [origin, ...points, origin];
   const links = [];
   let start = 0;
   while (start < full.length - 1) {

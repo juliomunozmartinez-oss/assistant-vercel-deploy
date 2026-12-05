@@ -389,7 +389,10 @@ function summaryText() {
   const s = state.settings;
   const { order, eta, sent } = currentRoute();
   const st = routeStats(order, r.M, s);
+  const links = order.length ? googleMapsLinks(r.points[0], order.map((j) => r.points[j])) : [];
   const lines = [`*Ruta de entregas* (salida ${s.departure})`, `${fmtKm(st.km)} · ${fmtDuration(st.totalSec)} · gasolina ${fmtMoney(st.fuelCost)}`, ''];
+  links.forEach((u, i) => lines.push(`${links.length > 1 ? `Ruta en Google Maps, tramo ${i + 1}` : 'Ruta completa en Google Maps'}:`, u));
+  if (links.length) lines.push('');
   eta.stops.forEach((e, k) => {
     const o = r.orders[e.stop - 1];
     lines.push(`${k + 1}. ${fmtClock(e.arrive)} – ${o.name ? o.name + ': ' : ''}${o.address || o.formatted || ''}`);

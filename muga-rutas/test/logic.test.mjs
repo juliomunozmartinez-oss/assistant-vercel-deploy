@@ -104,3 +104,15 @@ test('enlaces de Google Maps: máximo 9 paradas intermedias por enlace', () => {
 test('decodifica polilíneas de Google', () => {
   assert.deepEqual(decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@'), [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
 });
+
+test('hasta 9 pedidos: un solo enlace que regresa a casa; 10 pedidos: un enlace que termina en el último', () => {
+  const origin = { lat: 22.1, lng: -100.9 };
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ lat: 22 + i / 100, lng: -101 }));
+  const nine = googleMapsLinks(origin, mk(9));
+  assert.equal(nine.length, 1);
+  assert.equal(new URL(nine[0]).searchParams.get('destination'), '22.1,-100.9');
+  assert.equal(new URL(nine[0]).searchParams.get('waypoints').split('|').length, 9);
+  const ten = googleMapsLinks(origin, mk(10));
+  assert.equal(ten.length, 1);
+  assert.equal(new URL(ten[0]).searchParams.get('destination'), '22.09,-101');
+});
