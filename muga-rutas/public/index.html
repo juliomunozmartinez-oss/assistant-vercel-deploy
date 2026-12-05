@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MuGa · Rutas de entrega</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Rutas de entrega</h1>
+      <p class="sub">¿Llevo yo los pedidos o los mando con el repartidor?</p>
+    </div>
+    <button type="button" class="ghost" id="toggleSettings" aria-expanded="false" aria-controls="settings">Ajustes</button>
+  </header>
+
+  <main>
+    <section id="settings" class="card noprint" hidden>
+      <h2>Ajustes</h2>
+      <p class="hint">Se guardan en este navegador.</p>
+      <div class="grid">
+        <label class="wide">Punto de salida y regreso
+          <input id="originAddress" type="text" autocomplete="off" />
+        </label>
+        <fieldset>
+          <legend>Tu coche</legend>
+          <label>Rendimiento (km por litro)<input id="kmPerLiter" type="number" min="1" step="0.1" /></label>
+          <label>Precio gasolina ($/litro)<input id="fuelPrice" type="number" min="0" step="0.01" /></label>
+          <label>Desgaste ($/km, opcional)<input id="wearPerKm" type="number" min="0" step="0.1" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Tu tiempo</legend>
+          <label>Valor de tu hora ($)<input id="hourly" type="number" min="0" step="1" /></label>
+          <label>Minutos por entrega<input id="stopMin" type="number" min="0" step="1" /></label>
+          <label>Ajuste por tráfico (%)<input id="trafficPct" type="number" min="0" max="200" step="5" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Repartidor (cada pedido es un viaje)</legend>
+          <label>Banderazo ($)<input id="courierBase" type="number" min="0" step="1" /></label>
+          <label>Km incluidos en el banderazo<input id="courierBaseKm" type="number" min="0" step="0.5" /></label>
+          <label>Por km adicional ($)<input id="courierPerKm" type="number" min="0" step="0.5" /></label>
+          <label class="check"><input id="roundUpKm" type="checkbox" /> Redondear km hacia arriba</label>
+        </fieldset>
+      </div>
+      <div class="row">
+        <button type="button" class="ghost" id="resetSettings">Restablecer valores</button>
+      </div>
+    </section>
+
+    <section class="card noprint">
+      <h2>1. Pega los pedidos</h2>
+      <p class="hint">Copia los mensajes de WhatsApp tal cual: direcciones escritas o pines de ubicación. Si pegas varios pedidos sin fecha de WhatsApp, deja una línea en blanco entre uno y otro.</p>
+      <textarea id="paste" rows="8" placeholder="Ejemplo:&#10;Ana López&#10;Av. Himno Nacional 1500, Col. Tequisquiapan&#10;&#10;Carlos&#10;https://maps.google.com/?q=22.1404,-101.0117"></textarea>
+      <div class="row">
+        <button type="button" id="parseBtn">Agregar a la lista</button>
+        <button type="button" class="ghost" id="addRow">+ Agregar a mano</button>
+        <button type="button" class="ghost danger" id="clearAll">Borrar lista</button>
+      </div>
+    </section>
+
+    <section class="card noprint">
+      <div class="row between">
+        <h2>2. Pedidos del día <span id="count" class="pill">0</span></h2>
+        <label class="inline">Salida <input id="departure" type="time" /></label>
+      </div>
+      <div class="tablewrap">
+        <table id="ordersTable">
+          <thead><tr><th>#</th><th>Cliente</th><th>Dirección o pin</th><th>Ubicación</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="emptyMsg" class="hint">Aún no hay pedidos.</p>
+      <div class="row">
+        <button type="button" id="calcBtn" class="primary">Calcular ruta y costos</button>
+        <span id="status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section id="results" hidden>
+      <div id="verdict" class="card verdict"></div>
+      <div class="cards3">
+        <div class="card"><h3>Solo dinero (gasolina<span class="wearLbl"> + desgaste</span>)</h3><div id="cmpGas"></div></div>
+        <div class="card"><h3>Dinero + tu tiempo</h3><div id="cmpTime"></div></div>
+        <div class="card"><h3>Combinación recomendada</h3><div id="cmpMixed"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <h2>Tu ruta</h2>
+          <div class="row">
+            <span id="gmLinks"></span>
+            <button type="button" class="ghost" id="copyBtn">Copiar resumen</button>
+            <button type="button" class="ghost" id="printBtn">Imprimir</button>
+          </div>
+        </div>
+        <div id="map"></div>
+        <p class="hint">Si un punto quedó mal, arrastra el marcador a su lugar y vuelve a calcular.</p>
+        <div class="tablewrap">
+          <table id="routeTable">
+            <thead>
+              <tr><th>Orden</th><th>Cliente</th><th>Dirección</th><th>Llegada aprox.</th><th>Km del tramo</th>
+                <th>Km desde casa</th><th>Repartidor</th><th>Recomendado</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="pwDialog">
+    <form method="dialog">
+      <h3>Contraseña de acceso</h3>
+      <input id="pwInput" type="password" autocomplete="current-password" required />
+      <div class="row"><button value="ok" class="primary">Entrar</button></div>
+    </form>
+  </dialog>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

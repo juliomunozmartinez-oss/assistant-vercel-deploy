@@ -1,0 +1,12 @@
+{
+  "name": "muga-rutas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Compara llevar los pedidos en coche propio contra mandarlos con repartidor, y arma la mejor ruta.",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "dev": "node test/dev-server.mjs"
+  }
+}
