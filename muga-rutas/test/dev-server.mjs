@@ -7,6 +7,17 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+
+// Carga muga-rutas/.env (no se sube a GitHub) para tener la clave en tu computadora.
+try {
+  for (const line of (await readFile(join(root, '.env'), 'utf8')).split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && m[2] && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+} catch {
+  /* sin .env: se usan las variables del sistema */
+}
+
 const PORT = Number(process.env.PORT || 3000);
 
 if (process.env.MOCK_GOOGLE) {

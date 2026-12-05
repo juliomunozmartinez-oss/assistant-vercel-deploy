@@ -43,7 +43,7 @@ Opción rápida: un botón o pestaña que abra la URL de Vercel. Para incrustarl
 ```bash
 npm test                         # pruebas de cálculo y lectura de WhatsApp
 MOCK_GOOGLE=1 npm run dev        # página en http://localhost:3000 con Google simulado
-GOOGLE_MAPS_API_KEY=… npm run dev  # con Google de verdad
+npm run dev                      # con Google de verdad: pon tu clave en muga-rutas/.env (copia .env.example)
 ```
 
 Archivos:
