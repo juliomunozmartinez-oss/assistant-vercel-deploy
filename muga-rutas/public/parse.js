@@ -148,6 +148,17 @@ function groupLines(lines) {
   return groups.map((g) => g.lines);
 }
 
+function onlySingleLineBlocks(lines) {
+  let run = 0;
+  for (const l of lines) {
+    if (l.trim()) {
+      run += 1;
+      if (run > 1) return false;
+    } else run = 0;
+  }
+  return true;
+}
+
 /**
  * Separa el texto en pedidos:
  *  - Chat de WhatsApp con fecha y nombre: agrupa mensajes seguidos de la misma persona.
@@ -185,8 +196,13 @@ export function parseOrders(text) {
       }
     }
   } else {
-    const hasBlank = /\n\s*\n/.test(String(text).trim());
-    if (hasBlank) {
+    const nonEmpty = lines.filter((l) => l.trim());
+    // Algunos teléfonos copian con una línea en blanco entre cada renglón. Si todos los
+    // bloques son de un solo renglón, las líneas en blanco no separan pedidos.
+    const hasBlank = /\n\s*\n/.test(String(text).trim()) && !onlySingleLineBlocks(lines);
+    if (!hasBlank) {
+      for (const g of groupLines(nonEmpty)) blocks.push({ sender: '', lines: g });
+    } else {
       let cur = [];
       for (const l of lines) {
         if (l.trim()) cur.push(l);
@@ -196,8 +212,6 @@ export function parseOrders(text) {
         }
       }
       if (cur.length) blocks.push({ sender: '', lines: cur });
-    } else {
-      for (const g of groupLines(lines.filter((l) => l.trim()))) blocks.push({ sender: '', lines: g });
     }
   }
 

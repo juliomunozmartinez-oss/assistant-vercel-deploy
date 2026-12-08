@@ -93,3 +93,14 @@ Soledad de Graciano Sánchez`);
   assert.equal(o[0].name, 'María González');
   assert.equal(o[0].address, 'Fray Diego de la Magdalena 300, Soledad de Graciano Sánchez');
 });
+
+test('dirección copiada con una línea en blanco entre cada renglón', () => {
+  const o = parseOrders('Calle pedregal número 19 A\n\nTierra blanca\n\n78364\n\nSan Luis Potosí,');
+  assert.equal(o.length, 1);
+  assert.equal(o[0].address, 'Calle pedregal número 19 A, Tierra blanca, 78364, San Luis Potosí,');
+});
+
+test('dos direcciones de un renglón separadas por líneas en blanco siguen siendo dos', () => {
+  const o = parseOrders('Av. Carranza 1200\n\nSierra Leona 360');
+  assert.equal(o.length, 2);
+});
