@@ -114,11 +114,45 @@ function toOrder(lines, sender) {
   return { name, address, coords, pinUrl: pendingUrl || mapUrls[0] || null, raw: lines.join('\n') };
 }
 
+// Renglones que continúan una dirección: colonia, código postal, ciudad, referencias.
+const CONTINUATION = /^\s*(col\.?|colonia|fracc?\.?|fraccionamiento|barrio|b[°o]\.?|c\.?\s?p\.?|c[oó]digo|entre|esquina|esq\.?|ref(erencia)?s?\.?|int(erior)?\.?|depto\.?|departamento|piso|manzana|mz\.?|lote|lt\.?|san luis|soledad|s\.?\s?l\.?\s?p)\b/i;
+const STREET_WORD = /^\s*(calle|c\.|av\.?|avenida|blvd\.?|boulevard|bulevar|privada|priv\.?|prol\.?|prolongaci[oó]n|cerrada|cda\.?|circuito|cto\.?|andador|carretera|carr\.?|camino|callej[oó]n|retorno|paseo|calzada|calz\.?|eje)\s/i;
+// Palabras y luego un número de casa (no un código postal): "Pedregal núm 19 A", "Av. Carranza 1200".
+const HOUSE_NUMBER = /\p{L}{3,}[^\d]*?\s(?:#\s*|n[uú]m(?:ero)?\.?\s*|no\.?\s*)?\d{1,4}(?:\s*[a-z])?\b/iu;
+
+function startsAddress(line) {
+  if (CONTINUATION.test(line)) return false;
+  const text = line.replace(URL_RE, ' ');
+  return STREET_WORD.test(text) || HOUSE_NUMBER.test(text);
+}
+
+/**
+ * Sin líneas en blanco: junta los renglones de una misma dirección (calle, colonia, CP, ciudad)
+ * y abre un pedido nuevo cuando aparece otra calle con número u otro pin.
+ */
+function groupLines(lines) {
+  const groups = [];
+  let cur = null;
+  for (const l of lines) {
+    const pin = hasPin(l);
+    const street = !pin && startsAddress(l);
+    const isNew = !cur || (street && (cur.street || cur.pin)) || (pin && cur.pin);
+    if (isNew) {
+      cur = { lines: [], street: false, pin: false };
+      groups.push(cur);
+    }
+    cur.lines.push(l);
+    cur.street ||= street;
+    cur.pin ||= pin;
+  }
+  return groups.map((g) => g.lines);
+}
+
 /**
  * Separa el texto en pedidos:
  *  - Chat de WhatsApp con fecha y nombre: agrupa mensajes seguidos de la misma persona.
  *  - Pedidos separados por una línea en blanco: un pedido por bloque.
- *  - Si no hay líneas en blanco: un pedido por línea.
+ *  - Si no hay líneas en blanco: agrupa los renglones de cada dirección (ver groupLines).
  */
 export function parseOrders(text) {
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
@@ -163,7 +197,7 @@ export function parseOrders(text) {
       }
       if (cur.length) blocks.push({ sender: '', lines: cur });
     } else {
-      for (const l of lines) if (l.trim()) blocks.push({ sender: '', lines: [l] });
+      for (const g of groupLines(lines.filter((l) => l.trim()))) blocks.push({ sender: '', lines: g });
     }
   }
 

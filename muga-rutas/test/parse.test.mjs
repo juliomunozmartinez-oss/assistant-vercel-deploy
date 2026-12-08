@@ -60,3 +60,36 @@ test('ignora mensajes de multimedia omitida', () => {
   const t = `[5/12/26, 10:01:05] Ana: <Multimedia omitido>`;
   assert.equal(parseOrders(t).length, 0);
 });
+
+test('una dirección en varios renglones es un solo pedido', () => {
+  const o = parseOrders(`Calle pedregal núm 19 A
+Tierra blanca
+78364
+San Luis Potosí`);
+  assert.equal(o.length, 1);
+  assert.equal(o[0].address, 'Calle pedregal núm 19 A, Tierra blanca, 78364, San Luis Potosí');
+  assert.equal(o[0].name, '');
+});
+
+test('varias direcciones de varios renglones sin línea en blanco', () => {
+  const o = parseOrders(`Calle pedregal núm 19 A
+Tierra blanca
+78364
+Av. Carranza 1200
+Col. Tequisquiapan
+https://maps.google.com/?q=22.15,-100.99
+Sierra Leona 360, Lomas 2da sección`);
+  assert.equal(o.length, 3);
+  assert.equal(o[1].address, 'Av. Carranza 1200, Col. Tequisquiapan');
+  assert.deepEqual(o[1].coords, { lat: 22.15, lng: -100.99 });
+  assert.equal(o[2].address, 'Sierra Leona 360, Lomas 2da sección');
+});
+
+test('nombre, dirección y ciudad en renglones seguidos', () => {
+  const o = parseOrders(`María González
+Fray Diego de la Magdalena 300
+Soledad de Graciano Sánchez`);
+  assert.equal(o.length, 1);
+  assert.equal(o[0].name, 'María González');
+  assert.equal(o[0].address, 'Fray Diego de la Magdalena 300, Soledad de Graciano Sánchez');
+});
